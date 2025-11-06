@@ -16,4 +16,5 @@ urlpatterns = [
     path("auth/me", auth.me),
     path("work-orders", work_orders.collection),
     path("work-orders/<int:pk>", work_orders.detail),
+    path("work-orders/<int:pk>/transition", work_orders.transition),
 ]

@@ -3,9 +3,9 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from .. import serializers
+from .. import serializers, workflow
 from ..access import can_see_site, visible_sites
-from ..forms import WorkOrderForm, WorkOrderUpdateForm
+from ..forms import TransitionForm, WorkOrderForm, WorkOrderUpdateForm
 from ..http import ApiError, api_view, form_or_error, json_body
 from ..models import WorkOrder, WorkOrderEvent
 
@@ -85,7 +85,7 @@ def create(request):
 def detail(request, pk):
     wo = get_work_order(request.user, pk)
     if request.method == "GET":
-        return serializers.work_order(wo, events=True)
+        return {**serializers.work_order(wo, events=True), "actions": workflow.available_actions(wo, request.user)}
     data = json_body(request)
     if "assignee" in data and not request.user.has_perm("operations.assign_workorder"):
         raise ApiError(403, "You cannot assign work orders.")
@@ -107,3 +107,13 @@ def detail(request, pk):
     WorkOrderEvent.objects.create(work_order=wo, actor=request.user, action="updated",
                                   note=", ".join(sorted(data)))
     return serializers.work_order(wo, events=True)
+
+
+@api_view(methods=("POST",), perm="operations.change_workorder")
+def transition(request, pk):
+    wo = get_work_order(request.user, pk)
+    data = form_or_error(TransitionForm(json_body(request)))
+    wo = workflow.apply(wo, request.user, data["action"], data.get("note") or "", data.get("actual_hours"),
+                        data.get("units_done"))
+    wo = get_work_order(request.user, wo.pk)
+    return {**serializers.work_order(wo, events=True), "actions": workflow.available_actions(wo, request.user)}
