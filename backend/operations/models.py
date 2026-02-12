@@ -100,6 +100,8 @@ class WorkOrder(models.Model):
         ]
 
     def clean(self):
+        if self.status == self.Status.DONE and not self.completed_at:
+            self.completed_at = timezone.now()
         if self.due_at and self.planned_start and self.due_at < self.planned_start:
             raise ValidationError({"due_at": "Due date must be after the planned start."})
         if self.team_id and self.team.site_id != self.site_id:
@@ -108,7 +110,8 @@ class WorkOrder(models.Model):
     @property
     def is_late(self) -> bool:
         if self.status == self.Status.DONE:
-            return self.completed_at > self.due_at
+            # admin edits can leave a done order without a completion time: not late
+            return bool(self.completed_at and self.completed_at > self.due_at)
         return self.status != self.Status.CANCELLED and timezone.now() > self.due_at
 
     def __str__(self):

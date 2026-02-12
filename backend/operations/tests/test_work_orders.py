@@ -82,3 +82,12 @@ class TransitionTests(ApiTestCase):
         done = self.make_wo(status="done", completed_at=wo.due_at)
         self.assertEqual(self.go(done, "reopen").json()["status"], "in_progress")
         self.assertIsNone(WorkOrder.objects.get(pk=done.pk).completed_at)
+
+
+class LegacyDataTests(ApiTestCase):
+    def test_done_without_completion_time_does_not_break_the_list(self):
+        # rows edited in Django admin can be "done" with no completed_at
+        self.make_wo(status="done")
+        r = self.as_("supervisor").get("/work-orders")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json()["items"][0]["is_late"])
