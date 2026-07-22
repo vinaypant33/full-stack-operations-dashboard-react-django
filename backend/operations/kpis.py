@@ -8,13 +8,14 @@ site (or several) over a half-open time range [start, end).
     estimate_accuracy    actual hours / estimated hours (1.0 = perfect planning)
     labor_utilization    hours booked on finished work / staffed hours (headcount x 8 h x days)
     availability         1 - downtime / scheduled operating hours
-    backlog_open         open work at the end of the range (planned, in progress, blocked)
-    overdue_open         open work already past its due time at the end of the range
+    backlog_open         open work at the end of the range, or now if the range ends in the future
+    overdue_open         open work already past its due time at that moment
 """
 import datetime as dt
 from statistics import mean
 
 from django.db.models import Q, Sum
+from django.utils import timezone
 
 from .models import Downtime, Team, WorkOrder
 
@@ -38,11 +39,14 @@ def compute(sites, start: dt.datetime, end: dt.datetime) -> dict:
     actual = sum(float(w["actual_hours"] or 0) for w in done)
     estimated = sum(float(w["estimated_hours"]) for w in done)
 
-    open_at_end = WorkOrder.objects.filter(site_id__in=site_ids, created_at__lt=end).filter(
-        Q(status__in=OPEN) | Q(completed_at__gte=end))
+    # For a range that ends in the future (today), judge backlog and lateness as
+    # of now: work due at 18:00 is not overdue at 10:00 just because the day ends later.
+    as_of = min(end, timezone.now())
+    open_at_end = WorkOrder.objects.filter(site_id__in=site_ids, created_at__lt=as_of).filter(
+        Q(status__in=OPEN) | Q(completed_at__gte=as_of))
     open_at_end = open_at_end.exclude(status="cancelled")
     backlog = open_at_end.count()
-    overdue = open_at_end.filter(due_at__lt=end).count()
+    overdue = open_at_end.filter(due_at__lt=as_of).count()
 
     headcount = Team.objects.filter(site_id__in=site_ids).aggregate(n=Sum("headcount"))["n"] or 0
     staffed = headcount * STAFFED_HOURS_PER_PERSON * days

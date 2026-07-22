@@ -69,3 +69,15 @@ class KpiTests(ApiTestCase):
         r = self.get("/kpis/overview?days=2").json()
         pune = next(x for x in r["sites"] if x["site"]["code"] == "PUN")   # manager sees BLR first
         self.assertEqual({a["kpi"] for a in pune["alerts"]}, {"availability"})
+
+
+class TodayTests(ApiTestCase):
+    def test_work_due_later_today_is_not_overdue(self):
+        now = timezone.now()
+        self.make_wo(status="planned", due_at=now + dt.timedelta(minutes=30), planned_start=now - dt.timedelta(hours=1),
+                     created_at=now - dt.timedelta(hours=2))
+        self.make_wo(status="planned", due_at=now - dt.timedelta(minutes=30), planned_start=now - dt.timedelta(hours=3),
+                     created_at=now - dt.timedelta(hours=4))
+        start, end = kpis.day_bounds(now.date())
+        m = kpis.compute([self.a], start, end)
+        self.assertEqual((m["backlog_open"], m["overdue_open"]), (2, 1))

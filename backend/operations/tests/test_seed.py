@@ -1,6 +1,7 @@
 from io import StringIO
 
 from django.core.management import call_command
+from django.db.models import F
 from django.test import TestCase
 
 from operations.models import KpiSnapshot, Site, WorkOrder
@@ -15,6 +16,6 @@ class SeedTests(TestCase):
         done = WorkOrder.objects.filter(status="done")
         self.assertTrue(done.exists())
         self.assertFalse(done.filter(completed_at__isnull=True).exists())
-        self.assertFalse(done.filter(started_at__gt=WorkOrder.objects.values("completed_at")[:1]).exists())
+        self.assertFalse(done.filter(started_at__gt=F("completed_at")).exists())
         call_command("seed_demo", days=7, stdout=out)          # second run does nothing
         self.assertEqual(Site.objects.count(), 4)
