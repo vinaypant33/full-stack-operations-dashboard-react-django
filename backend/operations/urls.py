@@ -1,7 +1,7 @@
 from django.http import JsonResponse
 from django.urls import path
 
-from .views import auth, downtime, kpi, users, work_orders
+from .views import auth, downtime, exports, kpi, users, work_orders
 
 
 def health(request):
@@ -18,6 +18,8 @@ urlpatterns = [
     path("work-orders/<int:pk>", work_orders.detail),
     path("work-orders/<int:pk>/transition", work_orders.transition),
     path("kpis/overview", kpi.overview),
+    path("kpis/export.csv", exports.kpi_daily),
+    path("work-orders/export.csv", exports.work_orders),
     path("sites", kpi.sites),
     path("sites/<int:pk>/targets", kpi.site_targets),
     path("downtime", downtime.collection),
